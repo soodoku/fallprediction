@@ -1,27 +1,25 @@
 """
 PCA feature engineering module for fall prediction.
 
-Implements the PCA approach from Soangra et al. (Nature Scientific Reports, 2021)
+Implements the PCA approach from Lockhart et al. (2021)
 for dimensionality reduction and feature decorrelation.
 """
 
+from typing import Dict, Tuple
+
 import numpy as np
 import pandas as pd
+from scipy import stats
 from sklearn.decomposition import PCA
 from sklearn.preprocessing import StandardScaler
-from scipy import stats
-from typing import Tuple, Dict
-import warnings
-
-warnings.filterwarnings("ignore")
 
 
 class GaitFeaturePCA:
     """
-    PCA feature engineering following Soangra et al.'s methodology.
+    PCA feature engineering following Lockhart et al.'s methodology.
 
     Steps:
-    1. Unsupervised feature selection (remove features with high source discrepancy)
+    1. Unsupervised feature selection
     2. Separate PCA for linear and nonlinear features
     3. Select PCs explaining 99% variance
     """
@@ -64,6 +62,7 @@ class GaitFeaturePCA:
 
         # Nonlinear indicators
         nonlinear_keywords = [
+            "HR_",
             "_sd",
             "_cv",
             "ApEn",
@@ -85,7 +84,7 @@ class GaitFeaturePCA:
             else:
                 linear.append(feat)
 
-        print(f"\nFeature categorization:")
+        print("\nFeature categorization:")
         print(f"  Linear features: {len(linear)}")
         print(f"  Nonlinear features: {len(nonlinear)}")
 
@@ -95,10 +94,10 @@ class GaitFeaturePCA:
         self, X_train: pd.DataFrame, feature_list: list, alpha: float = 0.05
     ) -> list:
         """
-        Remove features with high source discrepancy using repeated random splits.
+        Screen features using random splits of the training data.
 
-        Following Soangra et al.: randomly split training data, test if features
-        show significant differences between random splits (indicates instability).
+        This heuristic cannot test for differences between actual data
+        sources because the groups are random.
 
         Parameters:
         -----------
@@ -116,9 +115,10 @@ class GaitFeaturePCA:
         n_samples = len(X_train)
         p_values = {feat: [] for feat in feature_list}
 
-        for i in range(self.n_iterations):
+        rng = np.random.default_rng(42)
+        for _ in range(self.n_iterations):
             # Random split into two groups
-            indices = np.random.permutation(n_samples)
+            indices = rng.permutation(n_samples)
             mid = n_samples // 2
 
             group1_idx = indices[:mid]
@@ -139,14 +139,13 @@ class GaitFeaturePCA:
             feat: np.mean(p_vals) for feat, p_vals in p_values.items()
         }
 
-        # Select stable features (high average p-value = no systematic difference)
         stable_features = [
             feat for feat, p_val in avg_p_values.items() if p_val >= alpha
         ]
 
         removed = set(feature_list) - set(stable_features)
 
-        print(f"\n  Feature selection results:")
+        print("\n  Feature selection results:")
         print(f"    Original features: {len(feature_list)}")
         print(f"    Stable features: {len(stable_features)}")
         print(f"    Removed (unstable): {len(removed)}")
@@ -183,7 +182,7 @@ class GaitFeaturePCA:
         )
 
         # Fit PCA for linear features
-        print(f"\nFitting PCA for linear features...")
+        print("\nFitting PCA for linear features...")
         X_linear = X_train[self.selected_linear_features]
 
         self.scaler_linear = StandardScaler()
@@ -198,12 +197,12 @@ class GaitFeaturePCA:
         var_explained_linear = self.pca_linear.explained_variance_ratio_.sum()
 
         print(
-            f"  Linear: {len(self.selected_linear_features)} features → "
+            f"  Linear: {len(self.selected_linear_features)} → "
             f"{n_linear_pcs} PCs (variance: {var_explained_linear:.3f})"
         )
 
         # Fit PCA for nonlinear features
-        print(f"\nFitting PCA for nonlinear features...")
+        print("\nFitting PCA for nonlinear features...")
         X_nonlinear = X_train[self.selected_nonlinear_features]
 
         self.scaler_nonlinear = StandardScaler()
@@ -220,7 +219,7 @@ class GaitFeaturePCA:
         )
 
         print(
-            f"  Nonlinear: {len(self.selected_nonlinear_features)} features → "
+            f"  Nonlinear: {len(self.selected_nonlinear_features)} → "
             f"{n_nonlinear_pcs} PCs (variance: {var_explained_nonlinear:.3f})"
         )
 

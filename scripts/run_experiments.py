@@ -7,36 +7,29 @@ computes comprehensive metrics with bootstrap standard errors, and generates
 detailed comparison reports and visualizations.
 
 Usage:
-    python run_experiments.py
+    python -m scripts.run_experiments
 """
 
 import os
-import sys
-import numpy as np
-import pandas as pd
 from datetime import datetime
-import warnings
 
-warnings.filterwarnings("ignore")
+import pandas as pd
 
-# Import custom modules
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+# Import sklearn models
+from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import GridSearchCV, RandomizedSearchCV
+from sklearn.neural_network import MLPClassifier
+from sklearn.svm import SVC
+
 from src.data_loader import load_and_prepare_data
 from src.model_evaluation import (
     evaluate_model,
     format_results_table,
-    print_results_summary,
     format_threshold_comparison,
+    print_results_summary,
 )
 from src.visualization import save_all_visualizations
-
-# Import sklearn models
-from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
-from sklearn.linear_model import LogisticRegression
-from sklearn.svm import SVC
-from sklearn.neural_network import MLPClassifier
-from sklearn.model_selection import GridSearchCV, RandomizedSearchCV
-from sklearn.metrics import make_scorer, roc_auc_score
 
 # Import XGBoost
 try:
@@ -349,7 +342,6 @@ def train_logistic_regression_models(
     # Configuration 1: L2 regularization
     print("\n1. Training Logistic Regression (L2)...")
     lr_l2 = LogisticRegression(
-        penalty="l2",
         C=1.0,
         random_state=random_state,
         max_iter=1000,
@@ -362,7 +354,6 @@ def train_logistic_regression_models(
     print("\n2. Training Logistic Regression (GridSearchCV)...")
     param_grid = {
         "C": [0.001, 0.01, 0.1, 1, 10, 100],
-        "penalty": ["l2"],
         "class_weight": ["balanced", None],
     }
 
@@ -478,11 +469,7 @@ def main():
 
     # Print threshold comparison summary
     print("\n" + "=" * 100)
-    print(
-        "THRESHOLD COMPARISON: DEFAULT (0.5) vs OPTIMAL (F1-Maximizing)".center(
-            100
-        )
-    )
+    print("MODEL DEFAULTS (NO TEST-SET CUTOFF SEARCH)".center(100))
     print("=" * 100)
     pd.set_option("display.max_columns", None)
     pd.set_option("display.width", None)

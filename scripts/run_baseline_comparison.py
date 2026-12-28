@@ -3,42 +3,28 @@
 Comprehensive Fall Prediction Comparison: Baseline vs. Extensions
 
 This script:
-1. Replicates Soangra et al. (Nature 2021) baseline exactly
+1. Approximates Lockhart et al. (2021) baseline
 2. Runs our extensions (more models, better tuning, class imbalance handling)
 3. Compares results side-by-side
 
 Usage:
-    python run_baseline_comparison.py
+    python -m scripts.run_baseline_comparison
 """
 
 import os
-import sys
+from datetime import datetime
+
 import numpy as np
 import pandas as pd
-from datetime import datetime
-import warnings
-
-warnings.filterwarnings("ignore")
-
-# Import custom modules
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from src.data_loader import load_and_prepare_data
-from src.pca_features import GaitFeaturePCA
-from src.model_evaluation import (
-    evaluate_model,
-    format_results_table,
-    print_results_summary,
-)
-from src.visualization import save_all_visualizations
+from imblearn.over_sampling import SMOTE
 
 # Import sklearn models
-from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
-from sklearn.linear_model import LogisticRegression
-from sklearn.svm import SVC
-from sklearn.neural_network import MLPClassifier
+from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
 from sklearn.model_selection import RandomizedSearchCV
-from imblearn.over_sampling import SMOTE
-from imblearn.pipeline import Pipeline as ImbPipeline
+
+from src.data_loader import load_and_prepare_data
+from src.model_evaluation import evaluate_model
+from src.pca_features import GaitFeaturePCA
 
 # Import XGBoost
 try:
@@ -57,26 +43,24 @@ def create_output_dirs():
     os.makedirs("outputs/baseline_comparison", exist_ok=True)
 
 
-def run_soangra_baseline(
+def run_lockhart_baseline(
     X_train_raw, y_train, X_test_raw, y_test, random_state=42
 ):
     """
-    Replicate Soangra et al. (Nature 2021) Experiment III exactly.
+    Approximate Lockhart et al. (2021) Experiment III.
 
     Their approach:
-    - PCA: 4 linear + 26 nonlinear PCs (99% variance)
+    - PCA: cap the 99% fit at 4 linear and 26 nonlinear PCs
     - Random Forest: 365 trees, 1 feature per split
     - 10 runs with different random seeds
-    - Report mean ± SE across runs
+    - Report mean ± SD across runs
 
     Returns:
     --------
     dict with results from 10 runs
     """
     print("\n" + "=" * 80)
-    print(
-        "BASELINE: Replicating Soangra et al. (Nature 2021) - Experiment III"
-    )
+    print("BASELINE: Approximating Lockhart et al. (2021) - Experiment III")
     print("=" * 80)
 
     # Step 1: PCA feature engineering
@@ -86,21 +70,20 @@ def run_soangra_baseline(
     )
 
     # Fit PCA on training data
-    X_train_pca_full = pca_transformer.fit_transform(X_train_raw, y_train)
-    X_test_pca_full = pca_transformer.transform(X_test_raw)
+    pca_transformer.fit(X_train_raw, y_train)
 
     optimal_pcs = pca_transformer.get_optimal_n_pcs()
-    print(f"\nPCA results:")
+    print("\nPCA results:")
     print(f"  Linear PCs: {optimal_pcs['linear']}")
     print(f"  Nonlinear PCs: {optimal_pcs['nonlinear']}")
 
-    # Step 2: Select specific number of PCs (Soangra used 4 linear + 26 nonlinear)
+    # Cap each block at the target component count.
     # Note: Their paper used an "elbow method" to select 4 linear PCs
     # We'll use their final configuration directly
     n_linear_pcs = min(4, optimal_pcs["linear"])
     n_nonlinear_pcs = min(26, optimal_pcs["nonlinear"])
 
-    print(f"\nUsing Soangra et al.'s configuration:")
+    print("\nUsing available components:")
     print(f"  {n_linear_pcs} linear PCs + {n_nonlinear_pcs} nonlinear PCs")
 
     X_train_pca = pca_transformer.transform(
@@ -113,7 +96,7 @@ def run_soangra_baseline(
     print(f"  Final feature dimensions: {X_train_pca.shape[1]} PCs")
 
     # Step 3: Train RF with their exact configuration
-    print("\nStep 2: Training Random Forest (Soangra et al. configuration)")
+    print("\nStep 2: Training Random Forest (Lockhart et al. configuration)")
     print("  Architecture: 365 trees, max_features=1 (1 feature per split)")
     print("  Running 10 iterations with different random seeds...")
 
@@ -169,9 +152,9 @@ def run_soangra_baseline(
             f"OOB={metrics['oob_score']:.3f}"
         )
 
-    # Aggregate across seeds (mean ± SE)
+    # Aggregate across seeds (mean ± SD)
     print("\n" + "-" * 80)
-    print("BASELINE RESULTS (Mean ± SE from 10 runs):")
+    print("BASELINE RESULTS (Mean ± SD from 10 runs):")
     print("-" * 80)
 
     baseline_results = {}
@@ -186,19 +169,19 @@ def run_soangra_baseline(
         values = [r[metric] for r in results_per_seed]
         baseline_results[metric] = {
             "mean": np.mean(values),
-            "se": np.std(values),  # Standard error (SD of means across runs)
+            "seed_sd": np.std(values),
             "values": values,
         }
 
         print(
             f"{metric.upper():15s}: {baseline_results[metric]['mean']:.3f} ± "
-            f"{baseline_results[metric]['se']:.3f}"
+            f"{baseline_results[metric]['seed_sd']:.3f}"
         )
 
     print("-" * 80)
 
     # Store additional info
-    baseline_results["model_name"] = "Soangra_Baseline_RF"
+    baseline_results["model_name"] = "Lockhart_Approximation_RF"
     baseline_results["n_linear_pcs"] = n_linear_pcs
     baseline_results["n_nonlinear_pcs"] = n_nonlinear_pcs
     baseline_results["pca_transformer"] = pca_transformer
@@ -232,9 +215,7 @@ def run_pca_with_tuned_rf(
         X_test_raw, n_linear_pcs, n_nonlinear_pcs
     )
 
-    print(
-        f"\nUsing PCA features: {n_linear_pcs} linear + {n_nonlinear_pcs} nonlinear = {X_train_pca.shape[1]} PCs"
-    )
+    print(f"\nPCs: {n_linear_pcs} linear + {n_nonlinear_pcs} nonlinear")
 
     # Comprehensive hyperparameter search
     print("\nOptimizing RF hyperparameters via RandomizedSearchCV...")
@@ -446,17 +427,13 @@ def run_smote_experiments(
         X_test_raw, n_linear_pcs, n_nonlinear_pcs
     )
 
-    print(f"\nApplying SMOTE to balance training data...")
-    print(
-        f"  Original: Fallers={y_train.sum()}, Non-fallers={len(y_train)-y_train.sum()}"
-    )
+    print("\nApplying SMOTE to balance training data...")
+    print(f"  Original counts: {np.bincount(y_train)}")
 
     smote = SMOTE(random_state=random_state)
     X_train_smote, y_train_smote = smote.fit_resample(X_train_pca, y_train)
 
-    print(
-        f"  After SMOTE: Fallers={y_train_smote.sum()}, Non-fallers={len(y_train_smote)-y_train_smote.sum()}"
-    )
+    print(f"  SMOTE counts: {np.bincount(y_train_smote)}")
 
     # Train RF on SMOTE data
     print("\nTraining Random Forest on SMOTE-balanced data...")
@@ -490,11 +467,7 @@ def run_smote_experiments(
 def main():
     """Main execution function."""
     print("\n" + "=" * 100)
-    print(
-        "COMPREHENSIVE COMPARISON: Baseline (Soangra et al.) vs. Extensions".center(
-            100
-        )
-    )
+    print("Lockhart approximation and extensions".center(100))
     print("=" * 100)
     print(f"\nStarted: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
 
@@ -522,10 +495,10 @@ def main():
     print(f"Features: {X_train_raw.shape[1]}")
 
     # =========================================================================
-    # BASELINE: Soangra et al. exact replication
+    # BASELINE: Lockhart et al. approximation
     # =========================================================================
 
-    baseline_results = run_soangra_baseline(
+    baseline_results = run_lockhart_baseline(
         X_train_raw, y_train, X_test_raw, y_test, random_state=42
     )
 
@@ -578,17 +551,20 @@ def main():
     # Create comparison table
     comparison_data = []
 
-    # Add baseline
+    def summary(metric, spread):
+        return f"{metric['mean']:.3f} ± {metric[spread]:.3f}"
+
     comparison_data.append(
         {
-            "Model": "Soangra_Baseline",
-            "Approach": "PCA + Fixed RF (365trees, max_feat=1)",
-            "Accuracy": f"{baseline_results['accuracy']['mean']:.3f} ± {baseline_results['accuracy']['se']:.3f}",
-            "Sensitivity": f"{baseline_results['sensitivity']['mean']:.3f} ± {baseline_results['sensitivity']['se']:.3f}",
-            "Specificity": f"{baseline_results['specificity']['mean']:.3f} ± {baseline_results['specificity']['se']:.3f}",
-            "AUC-ROC": f"{baseline_results['auc_roc']['mean']:.3f} ± {baseline_results['auc_roc']['se']:.3f}",
+            "Model": "Lockhart_Approximation",
+            "Approach": "PCA + Fixed RF (365 trees, max_features=1), seed SD",
+            "Accuracy": summary(baseline_results["accuracy"], "seed_sd"),
+            "Sensitivity": summary(baseline_results["sensitivity"], "seed_sd"),
+            "Specificity": summary(baseline_results["specificity"], "seed_sd"),
+            "AUC-ROC": summary(baseline_results["auc_roc"], "seed_sd"),
             "OOB": f"{baseline_results['oob_score']['mean']:.3f}",
-            "Features": f"{baseline_results['n_linear_pcs']}L + {baseline_results['n_nonlinear_pcs']}NL PCs",
+            "Features": f"{baseline_results['n_linear_pcs']}L + "
+            f"{baseline_results['n_nonlinear_pcs']}NL PCs",
         }
     )
 
@@ -599,10 +575,10 @@ def main():
             {
                 "Model": result["model_name"],
                 "Approach": "Our Extension",
-                "Accuracy": f"{bs['accuracy']['mean']:.3f} ± {bs['accuracy']['se']:.3f}",
-                "Sensitivity": f"{bs['sensitivity']['mean']:.3f} ± {bs['sensitivity']['se']:.3f}",
-                "Specificity": f"{bs['specificity']['mean']:.3f} ± {bs['specificity']['se']:.3f}",
-                "AUC-ROC": f"{bs['auc_roc']['mean']:.3f} ± {bs['auc_roc']['se']:.3f}",
+                "Accuracy": summary(bs["accuracy"], "se"),
+                "Sensitivity": summary(bs["sensitivity"], "se"),
+                "Specificity": summary(bs["specificity"], "se"),
+                "AUC-ROC": summary(bs["auc_roc"], "se"),
                 "OOB": (
                     f"{result['oob_score']:.3f}"
                     if result["oob_score"]

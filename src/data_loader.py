@@ -2,20 +2,18 @@
 Data loading and preprocessing module for fall prediction.
 """
 
-import pandas as pd
+from typing import Optional, Tuple
+
 import numpy as np
+import pandas as pd
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
-from typing import Tuple, Optional
-import warnings
-
-warnings.filterwarnings("ignore")
 
 
 class FallDataLoader:
     """Handles loading and preprocessing of fall prediction data."""
 
-    def __init__(self, data_path: str = "data/combined_output.csv"):
+    def __init__(self, data_path: str = "data/processed/combined_output.csv"):
         """
         Initialize the data loader.
 
@@ -32,9 +30,7 @@ class FallDataLoader:
     def load_data(self) -> pd.DataFrame:
         """Load the dataset from CSV."""
         self.data = pd.read_csv(self.data_path)
-        print(
-            f"Loaded data: {self.data.shape[0]} samples, {self.data.shape[1]} columns"
-        )
+        print(f"Loaded shape: {self.data.shape}")
         return self.data
 
     def get_class_distribution(self) -> dict:
@@ -83,23 +79,16 @@ class FallDataLoader:
         X = self.data.drop(columns=default_exclude)
         self.feature_names = X.columns.tolist()
 
-        # Check for NaN values
-        nan_counts = X.isna().sum()
-        if nan_counts.sum() > 0:
-            print(
-                f"\nWarning: Found {nan_counts.sum()} NaN values across {(nan_counts > 0).sum()} columns"
-            )
-            # Fill NaN with median (robust to outliers)
-            X = X.fillna(X.median())
-            print("NaN values filled with column medians")
+        if self.data["ID"].isna().any() or not self.data["ID"].is_unique:
+            raise ValueError("Expected one row per participant ID")
+        if not self.data["Faller"].isin(["F", "NF"]).all():
+            raise ValueError("Expected F or NF labels")
 
         # Prepare target (convert F=1, NF=0)
         y = (self.data["Faller"] == "F").astype(int)
 
         print(f"Features: {X.shape[1]} columns")
-        print(
-            f"Target distribution: Fallers={y.sum()}, Non-Fallers={len(y)-y.sum()}"
-        )
+        print(f"Fallers={y.sum()}, Non-Fallers={len(y)-y.sum()}")
 
         return X, y
 
@@ -141,12 +130,13 @@ class FallDataLoader:
             stratify=stratify_param,
         )
 
-        print(
-            f"\nTrain set: {X_train.shape[0]} samples (Fallers={y_train.sum()})"
-        )
+        print(f"\nTrain: {len(X_train)} samples (Fallers={y_train.sum()})")
         print(f"Test set: {X_test.shape[0]} samples (Fallers={y_test.sum()})")
 
-        return X_train, X_test, y_train, y_test
+        medians = X_train.median()
+        if medians.isna().any():
+            raise ValueError("No training observations for a feature")
+        return X_train.fillna(medians), X_test.fillna(medians), y_train, y_test
 
     def scale_features(
         self, X_train: pd.DataFrame, X_test: pd.DataFrame
@@ -245,7 +235,7 @@ class FallDataLoader:
 
 
 def load_and_prepare_data(
-    data_path: str = "data/combined_output.csv",
+    data_path: str = "data/processed/combined_output.csv",
     test_size: float = 0.25,
     random_state: int = 42,
     scale: bool = True,
