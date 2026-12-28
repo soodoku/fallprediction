@@ -12,7 +12,8 @@ from sklearn.preprocessing import StandardScaler
 from scipy import stats
 from typing import Tuple, Dict
 import warnings
-warnings.filterwarnings('ignore')
+
+warnings.filterwarnings("ignore")
 
 
 class GaitFeaturePCA:
@@ -25,7 +26,9 @@ class GaitFeaturePCA:
     3. Select PCs explaining 99% variance
     """
 
-    def __init__(self, variance_threshold: float = 0.99, n_iterations: int = 1000):
+    def __init__(
+        self, variance_threshold: float = 0.99, n_iterations: int = 1000
+    ):
         """
         Initialize PCA transformer.
 
@@ -60,12 +63,23 @@ class GaitFeaturePCA:
         nonlinear = []
 
         # Nonlinear indicators
-        nonlinear_keywords = ['_sd', '_cv', 'ApEn', 'SaEn', 'MSE', 'RQA',
-                             'Harmony', 'Regularity', 'Ent']
+        nonlinear_keywords = [
+            "_sd",
+            "_cv",
+            "ApEn",
+            "SaEn",
+            "MSE",
+            "RQA",
+            "Harmony",
+            "Regularity",
+            "Ent",
+        ]
 
         for feat in feature_names:
-            is_nonlinear = any(keyword.lower() in feat.lower()
-                             for keyword in nonlinear_keywords)
+            is_nonlinear = any(
+                keyword.lower() in feat.lower()
+                for keyword in nonlinear_keywords
+            )
             if is_nonlinear:
                 nonlinear.append(feat)
             else:
@@ -78,10 +92,7 @@ class GaitFeaturePCA:
         return linear, nonlinear
 
     def unsupervised_feature_selection(
-        self,
-        X_train: pd.DataFrame,
-        feature_list: list,
-        alpha: float = 0.05
+        self, X_train: pd.DataFrame, feature_list: list, alpha: float = 0.05
     ) -> list:
         """
         Remove features with high source discrepancy using repeated random splits.
@@ -118,15 +129,20 @@ class GaitFeaturePCA:
                 group2_vals = X_train[feat].iloc[group2_idx]
 
                 # Two-sample t-test
-                _, p_val = stats.ttest_ind(group1_vals, group2_vals, equal_var=False)
+                _, p_val = stats.ttest_ind(
+                    group1_vals, group2_vals, equal_var=False
+                )
                 p_values[feat].append(p_val)
 
         # Average p-values across iterations
-        avg_p_values = {feat: np.mean(p_vals) for feat, p_vals in p_values.items()}
+        avg_p_values = {
+            feat: np.mean(p_vals) for feat, p_vals in p_values.items()
+        }
 
         # Select stable features (high average p-value = no systematic difference)
-        stable_features = [feat for feat, p_val in avg_p_values.items()
-                          if p_val >= alpha]
+        stable_features = [
+            feat for feat, p_val in avg_p_values.items() if p_val >= alpha
+        ]
 
         removed = set(feature_list) - set(stable_features)
 
@@ -151,8 +167,9 @@ class GaitFeaturePCA:
             Training labels (not used in unsupervised PCA)
         """
         # Identify feature types
-        self.linear_features, self.nonlinear_features = \
+        self.linear_features, self.nonlinear_features = (
             self.identify_feature_types(X_train.columns.tolist())
+        )
 
         # Unsupervised feature selection for each type
         print("\nLinear features - stability testing:")
@@ -172,14 +189,18 @@ class GaitFeaturePCA:
         self.scaler_linear = StandardScaler()
         X_linear_scaled = self.scaler_linear.fit_transform(X_linear)
 
-        self.pca_linear = PCA(n_components=self.variance_threshold, svd_solver='full')
+        self.pca_linear = PCA(
+            n_components=self.variance_threshold, svd_solver="full"
+        )
         self.pca_linear.fit(X_linear_scaled)
 
         n_linear_pcs = self.pca_linear.n_components_
         var_explained_linear = self.pca_linear.explained_variance_ratio_.sum()
 
-        print(f"  Linear: {len(self.selected_linear_features)} features → "
-              f"{n_linear_pcs} PCs (variance: {var_explained_linear:.3f})")
+        print(
+            f"  Linear: {len(self.selected_linear_features)} features → "
+            f"{n_linear_pcs} PCs (variance: {var_explained_linear:.3f})"
+        )
 
         # Fit PCA for nonlinear features
         print(f"\nFitting PCA for nonlinear features...")
@@ -188,19 +209,29 @@ class GaitFeaturePCA:
         self.scaler_nonlinear = StandardScaler()
         X_nonlinear_scaled = self.scaler_nonlinear.fit_transform(X_nonlinear)
 
-        self.pca_nonlinear = PCA(n_components=self.variance_threshold, svd_solver='full')
+        self.pca_nonlinear = PCA(
+            n_components=self.variance_threshold, svd_solver="full"
+        )
         self.pca_nonlinear.fit(X_nonlinear_scaled)
 
         n_nonlinear_pcs = self.pca_nonlinear.n_components_
-        var_explained_nonlinear = self.pca_nonlinear.explained_variance_ratio_.sum()
+        var_explained_nonlinear = (
+            self.pca_nonlinear.explained_variance_ratio_.sum()
+        )
 
-        print(f"  Nonlinear: {len(self.selected_nonlinear_features)} features → "
-              f"{n_nonlinear_pcs} PCs (variance: {var_explained_nonlinear:.3f})")
+        print(
+            f"  Nonlinear: {len(self.selected_nonlinear_features)} features → "
+            f"{n_nonlinear_pcs} PCs (variance: {var_explained_nonlinear:.3f})"
+        )
 
         return self
 
-    def transform(self, X: pd.DataFrame, n_linear_pcs: int = None,
-                  n_nonlinear_pcs: int = None) -> pd.DataFrame:
+    def transform(
+        self,
+        X: pd.DataFrame,
+        n_linear_pcs: int = None,
+        n_nonlinear_pcs: int = None,
+    ) -> pd.DataFrame:
         """
         Transform features to PCA space.
 
@@ -237,19 +268,24 @@ class GaitFeaturePCA:
         n_lin = linear_pcs.shape[1]
         n_nonlin = nonlinear_pcs.shape[1]
 
-        linear_cols = [f'Linear_PC{i+1}' for i in range(n_lin)]
-        nonlinear_cols = [f'Nonlinear_PC{i+1}' for i in range(n_nonlin)]
+        linear_cols = [f"Linear_PC{i+1}" for i in range(n_lin)]
+        nonlinear_cols = [f"Nonlinear_PC{i+1}" for i in range(n_nonlin)]
 
         result = pd.DataFrame(
             np.hstack([linear_pcs, nonlinear_pcs]),
             columns=linear_cols + nonlinear_cols,
-            index=X.index
+            index=X.index,
         )
 
         return result
 
-    def fit_transform(self, X_train: pd.DataFrame, y_train: pd.Series = None,
-                      n_linear_pcs: int = None, n_nonlinear_pcs: int = None) -> pd.DataFrame:
+    def fit_transform(
+        self,
+        X_train: pd.DataFrame,
+        y_train: pd.Series = None,
+        n_linear_pcs: int = None,
+        n_nonlinear_pcs: int = None,
+    ) -> pd.DataFrame:
         """Fit PCA and transform training data."""
         self.fit(X_train, y_train)
         return self.transform(X_train, n_linear_pcs, n_nonlinear_pcs)
@@ -263,13 +299,27 @@ class GaitFeaturePCA:
         dict with 'linear' and 'nonlinear' PC counts
         """
         return {
-            'linear': self.pca_linear.n_components_ if self.pca_linear else None,
-            'nonlinear': self.pca_nonlinear.n_components_ if self.pca_nonlinear else None
+            "linear": (
+                self.pca_linear.n_components_ if self.pca_linear else None
+            ),
+            "nonlinear": (
+                self.pca_nonlinear.n_components_
+                if self.pca_nonlinear
+                else None
+            ),
         }
 
     def get_explained_variance(self) -> Dict[str, np.ndarray]:
         """Get explained variance ratio for each PC."""
         return {
-            'linear': self.pca_linear.explained_variance_ratio_ if self.pca_linear else None,
-            'nonlinear': self.pca_nonlinear.explained_variance_ratio_ if self.pca_nonlinear else None
+            "linear": (
+                self.pca_linear.explained_variance_ratio_
+                if self.pca_linear
+                else None
+            ),
+            "nonlinear": (
+                self.pca_nonlinear.explained_variance_ratio_
+                if self.pca_nonlinear
+                else None
+            ),
         }

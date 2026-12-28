@@ -8,13 +8,14 @@ from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
 from typing import Tuple, Optional
 import warnings
-warnings.filterwarnings('ignore')
+
+warnings.filterwarnings("ignore")
 
 
 class FallDataLoader:
     """Handles loading and preprocessing of fall prediction data."""
 
-    def __init__(self, data_path: str = 'data/combined_output.csv'):
+    def __init__(self, data_path: str = "data/combined_output.csv"):
         """
         Initialize the data loader.
 
@@ -31,7 +32,9 @@ class FallDataLoader:
     def load_data(self) -> pd.DataFrame:
         """Load the dataset from CSV."""
         self.data = pd.read_csv(self.data_path)
-        print(f"Loaded data: {self.data.shape[0]} samples, {self.data.shape[1]} columns")
+        print(
+            f"Loaded data: {self.data.shape[0]} samples, {self.data.shape[1]} columns"
+        )
         return self.data
 
     def get_class_distribution(self) -> dict:
@@ -39,20 +42,19 @@ class FallDataLoader:
         if self.data is None:
             self.load_data()
 
-        counts = self.data['Faller'].value_counts()
+        counts = self.data["Faller"].value_counts()
         total = len(self.data)
 
         return {
-            'Faller': counts.get('F', 0),
-            'Non-Faller': counts.get('NF', 0),
-            'Faller_pct': counts.get('F', 0) / total * 100,
-            'Non-Faller_pct': counts.get('NF', 0) / total * 100,
-            'Total': total
+            "Faller": counts.get("F", 0),
+            "Non-Faller": counts.get("NF", 0),
+            "Faller_pct": counts.get("F", 0) / total * 100,
+            "Non-Faller_pct": counts.get("NF", 0) / total * 100,
+            "Total": total,
         }
 
     def prepare_features_target(
-        self,
-        exclude_cols: Optional[list] = None
+        self, exclude_cols: Optional[list] = None
     ) -> Tuple[pd.DataFrame, pd.Series]:
         """
         Prepare features (X) and target (y) from the dataset.
@@ -73,7 +75,7 @@ class FallDataLoader:
             self.load_data()
 
         # Default columns to exclude
-        default_exclude = ['ID', 'Faller']
+        default_exclude = ["ID", "Faller"]
         if exclude_cols:
             default_exclude.extend(exclude_cols)
 
@@ -84,16 +86,20 @@ class FallDataLoader:
         # Check for NaN values
         nan_counts = X.isna().sum()
         if nan_counts.sum() > 0:
-            print(f"\nWarning: Found {nan_counts.sum()} NaN values across {(nan_counts > 0).sum()} columns")
+            print(
+                f"\nWarning: Found {nan_counts.sum()} NaN values across {(nan_counts > 0).sum()} columns"
+            )
             # Fill NaN with median (robust to outliers)
             X = X.fillna(X.median())
             print("NaN values filled with column medians")
 
         # Prepare target (convert F=1, NF=0)
-        y = (self.data['Faller'] == 'F').astype(int)
+        y = (self.data["Faller"] == "F").astype(int)
 
         print(f"Features: {X.shape[1]} columns")
-        print(f"Target distribution: Fallers={y.sum()}, Non-Fallers={len(y)-y.sum()}")
+        print(
+            f"Target distribution: Fallers={y.sum()}, Non-Fallers={len(y)-y.sum()}"
+        )
 
         return X, y
 
@@ -103,7 +109,7 @@ class FallDataLoader:
         y: pd.Series,
         test_size: float = 0.25,
         random_state: int = 42,
-        stratify: bool = True
+        stratify: bool = True,
     ) -> Tuple[pd.DataFrame, pd.DataFrame, pd.Series, pd.Series]:
         """
         Split data into train and test sets.
@@ -128,21 +134,22 @@ class FallDataLoader:
         stratify_param = y if stratify else None
 
         X_train, X_test, y_train, y_test = train_test_split(
-            X, y,
+            X,
+            y,
             test_size=test_size,
             random_state=random_state,
-            stratify=stratify_param
+            stratify=stratify_param,
         )
 
-        print(f"\nTrain set: {X_train.shape[0]} samples (Fallers={y_train.sum()})")
+        print(
+            f"\nTrain set: {X_train.shape[0]} samples (Fallers={y_train.sum()})"
+        )
         print(f"Test set: {X_test.shape[0]} samples (Fallers={y_test.sum()})")
 
         return X_train, X_test, y_train, y_test
 
     def scale_features(
-        self,
-        X_train: pd.DataFrame,
-        X_test: pd.DataFrame
+        self, X_train: pd.DataFrame, X_test: pd.DataFrame
     ) -> Tuple[np.ndarray, np.ndarray]:
         """
         Standardize features using StandardScaler.
@@ -174,7 +181,7 @@ class FallDataLoader:
         test_size: float = 0.25,
         random_state: int = 42,
         scale: bool = True,
-        stratify: bool = True
+        stratify: bool = True,
     ) -> dict:
         """
         Execute the full data preparation pipeline.
@@ -204,39 +211,45 @@ class FallDataLoader:
 
         # Split data
         X_train, X_test, y_train, y_test = self.split_data(
-            X, y, test_size=test_size, random_state=random_state, stratify=stratify
+            X,
+            y,
+            test_size=test_size,
+            random_state=random_state,
+            stratify=stratify,
         )
 
         # Get class distribution
         class_dist = self.get_class_distribution()
 
         result = {
-            'X_train_raw': X_train,
-            'X_test_raw': X_test,
-            'y_train': y_train,
-            'y_test': y_test,
-            'feature_names': self.feature_names,
-            'class_distribution': class_dist
+            "X_train_raw": X_train,
+            "X_test_raw": X_test,
+            "y_train": y_train,
+            "y_test": y_test,
+            "feature_names": self.feature_names,
+            "class_distribution": class_dist,
         }
 
         # Scale if requested
         if scale:
-            X_train_scaled, X_test_scaled = self.scale_features(X_train, X_test)
-            result['X_train'] = X_train_scaled
-            result['X_test'] = X_test_scaled
+            X_train_scaled, X_test_scaled = self.scale_features(
+                X_train, X_test
+            )
+            result["X_train"] = X_train_scaled
+            result["X_test"] = X_test_scaled
         else:
-            result['X_train'] = X_train.values
-            result['X_test'] = X_test.values
+            result["X_train"] = X_train.values
+            result["X_test"] = X_test.values
 
         return result
 
 
 def load_and_prepare_data(
-    data_path: str = 'data/combined_output.csv',
+    data_path: str = "data/combined_output.csv",
     test_size: float = 0.25,
     random_state: int = 42,
     scale: bool = True,
-    stratify: bool = True
+    stratify: bool = True,
 ) -> dict:
     """
     Convenience function to load and prepare data in one call.
@@ -263,5 +276,5 @@ def load_and_prepare_data(
         test_size=test_size,
         random_state=random_state,
         scale=scale,
-        stratify=stratify
+        stratify=stratify,
     )
