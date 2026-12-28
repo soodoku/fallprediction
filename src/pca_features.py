@@ -1,31 +1,32 @@
 """
 PCA feature engineering module for fall prediction.
 
-Implements the PCA approach from Soangra et al. (Nature Scientific Reports, 2021)
+Implements the PCA approach from Lockhart et al. (2021)
 for dimensionality reduction and feature decorrelation.
 """
 
+from typing import Dict, Tuple
+
 import numpy as np
 import pandas as pd
+from scipy import stats
 from sklearn.decomposition import PCA
 from sklearn.preprocessing import StandardScaler
-from scipy import stats
-from typing import Tuple, Dict
-import warnings
-warnings.filterwarnings('ignore')
 
 
 class GaitFeaturePCA:
     """
-    PCA feature engineering following Soangra et al.'s methodology.
+    PCA feature engineering following Lockhart et al.'s methodology.
 
     Steps:
-    1. Unsupervised feature selection (remove features with high source discrepancy)
+    1. Unsupervised feature selection
     2. Separate PCA for linear and nonlinear features
     3. Select PCs explaining 99% variance
     """
 
-    def __init__(self, variance_threshold: float = 0.99, n_iterations: int = 1000):
+    def __init__(
+        self, variance_threshold: float = 0.99, n_iterations: int = 1000
+    ):
         """
         Initialize PCA transformer.
 
@@ -60,34 +61,43 @@ class GaitFeaturePCA:
         nonlinear = []
 
         # Nonlinear indicators
-        nonlinear_keywords = ['_sd', '_cv', 'ApEn', 'SaEn', 'MSE', 'RQA',
-                             'Harmony', 'Regularity', 'Ent']
+        nonlinear_keywords = [
+            "HR_",
+            "_sd",
+            "_cv",
+            "ApEn",
+            "SaEn",
+            "MSE",
+            "RQA",
+            "Harmony",
+            "Regularity",
+            "Ent",
+        ]
 
         for feat in feature_names:
-            is_nonlinear = any(keyword.lower() in feat.lower()
-                             for keyword in nonlinear_keywords)
+            is_nonlinear = any(
+                keyword.lower() in feat.lower()
+                for keyword in nonlinear_keywords
+            )
             if is_nonlinear:
                 nonlinear.append(feat)
             else:
                 linear.append(feat)
 
-        print(f"\nFeature categorization:")
+        print("\nFeature categorization:")
         print(f"  Linear features: {len(linear)}")
         print(f"  Nonlinear features: {len(nonlinear)}")
 
         return linear, nonlinear
 
     def unsupervised_feature_selection(
-        self,
-        X_train: pd.DataFrame,
-        feature_list: list,
-        alpha: float = 0.05
+        self, X_train: pd.DataFrame, feature_list: list, alpha: float = 0.05
     ) -> list:
         """
-        Remove features with high source discrepancy using repeated random splits.
+        Screen features using random splits of the training data.
 
-        Following Soangra et al.: randomly split training data, test if features
-        show significant differences between random splits (indicates instability).
+        This heuristic cannot test for differences between actual data
+        sources because the groups are random.
 
         Parameters:
         -----------
@@ -105,9 +115,10 @@ class GaitFeaturePCA:
         n_samples = len(X_train)
         p_values = {feat: [] for feat in feature_list}
 
-        for i in range(self.n_iterations):
+        rng = np.random.default_rng(42)
+        for _ in range(self.n_iterations):
             # Random split into two groups
-            indices = np.random.permutation(n_samples)
+            indices = rng.permutation(n_samples)
             mid = n_samples // 2
 
             group1_idx = indices[:mid]
@@ -118,19 +129,23 @@ class GaitFeaturePCA:
                 group2_vals = X_train[feat].iloc[group2_idx]
 
                 # Two-sample t-test
-                _, p_val = stats.ttest_ind(group1_vals, group2_vals, equal_var=False)
+                _, p_val = stats.ttest_ind(
+                    group1_vals, group2_vals, equal_var=False
+                )
                 p_values[feat].append(p_val)
 
         # Average p-values across iterations
-        avg_p_values = {feat: np.mean(p_vals) for feat, p_vals in p_values.items()}
+        avg_p_values = {
+            feat: np.mean(p_vals) for feat, p_vals in p_values.items()
+        }
 
-        # Select stable features (high average p-value = no systematic difference)
-        stable_features = [feat for feat, p_val in avg_p_values.items()
-                          if p_val >= alpha]
+        stable_features = [
+            feat for feat, p_val in avg_p_values.items() if p_val >= alpha
+        ]
 
         removed = set(feature_list) - set(stable_features)
 
-        print(f"\n  Feature selection results:")
+        print("\n  Feature selection results:")
         print(f"    Original features: {len(feature_list)}")
         print(f"    Stable features: {len(stable_features)}")
         print(f"    Removed (unstable): {len(removed)}")
@@ -151,8 +166,9 @@ class GaitFeaturePCA:
             Training labels (not used in unsupervised PCA)
         """
         # Identify feature types
-        self.linear_features, self.nonlinear_features = \
+        self.linear_features, self.nonlinear_features = (
             self.identify_feature_types(X_train.columns.tolist())
+        )
 
         # Unsupervised feature selection for each type
         print("\nLinear features - stability testing:")
@@ -166,41 +182,55 @@ class GaitFeaturePCA:
         )
 
         # Fit PCA for linear features
-        print(f"\nFitting PCA for linear features...")
+        print("\nFitting PCA for linear features...")
         X_linear = X_train[self.selected_linear_features]
 
         self.scaler_linear = StandardScaler()
         X_linear_scaled = self.scaler_linear.fit_transform(X_linear)
 
-        self.pca_linear = PCA(n_components=self.variance_threshold, svd_solver='full')
+        self.pca_linear = PCA(
+            n_components=self.variance_threshold, svd_solver="full"
+        )
         self.pca_linear.fit(X_linear_scaled)
 
         n_linear_pcs = self.pca_linear.n_components_
         var_explained_linear = self.pca_linear.explained_variance_ratio_.sum()
 
-        print(f"  Linear: {len(self.selected_linear_features)} features → "
-              f"{n_linear_pcs} PCs (variance: {var_explained_linear:.3f})")
+        print(
+            f"  Linear: {len(self.selected_linear_features)} → "
+            f"{n_linear_pcs} PCs (variance: {var_explained_linear:.3f})"
+        )
 
         # Fit PCA for nonlinear features
-        print(f"\nFitting PCA for nonlinear features...")
+        print("\nFitting PCA for nonlinear features...")
         X_nonlinear = X_train[self.selected_nonlinear_features]
 
         self.scaler_nonlinear = StandardScaler()
         X_nonlinear_scaled = self.scaler_nonlinear.fit_transform(X_nonlinear)
 
-        self.pca_nonlinear = PCA(n_components=self.variance_threshold, svd_solver='full')
+        self.pca_nonlinear = PCA(
+            n_components=self.variance_threshold, svd_solver="full"
+        )
         self.pca_nonlinear.fit(X_nonlinear_scaled)
 
         n_nonlinear_pcs = self.pca_nonlinear.n_components_
-        var_explained_nonlinear = self.pca_nonlinear.explained_variance_ratio_.sum()
+        var_explained_nonlinear = (
+            self.pca_nonlinear.explained_variance_ratio_.sum()
+        )
 
-        print(f"  Nonlinear: {len(self.selected_nonlinear_features)} features → "
-              f"{n_nonlinear_pcs} PCs (variance: {var_explained_nonlinear:.3f})")
+        print(
+            f"  Nonlinear: {len(self.selected_nonlinear_features)} → "
+            f"{n_nonlinear_pcs} PCs (variance: {var_explained_nonlinear:.3f})"
+        )
 
         return self
 
-    def transform(self, X: pd.DataFrame, n_linear_pcs: int = None,
-                  n_nonlinear_pcs: int = None) -> pd.DataFrame:
+    def transform(
+        self,
+        X: pd.DataFrame,
+        n_linear_pcs: int = None,
+        n_nonlinear_pcs: int = None,
+    ) -> pd.DataFrame:
         """
         Transform features to PCA space.
 
@@ -237,19 +267,24 @@ class GaitFeaturePCA:
         n_lin = linear_pcs.shape[1]
         n_nonlin = nonlinear_pcs.shape[1]
 
-        linear_cols = [f'Linear_PC{i+1}' for i in range(n_lin)]
-        nonlinear_cols = [f'Nonlinear_PC{i+1}' for i in range(n_nonlin)]
+        linear_cols = [f"Linear_PC{i+1}" for i in range(n_lin)]
+        nonlinear_cols = [f"Nonlinear_PC{i+1}" for i in range(n_nonlin)]
 
         result = pd.DataFrame(
             np.hstack([linear_pcs, nonlinear_pcs]),
             columns=linear_cols + nonlinear_cols,
-            index=X.index
+            index=X.index,
         )
 
         return result
 
-    def fit_transform(self, X_train: pd.DataFrame, y_train: pd.Series = None,
-                      n_linear_pcs: int = None, n_nonlinear_pcs: int = None) -> pd.DataFrame:
+    def fit_transform(
+        self,
+        X_train: pd.DataFrame,
+        y_train: pd.Series = None,
+        n_linear_pcs: int = None,
+        n_nonlinear_pcs: int = None,
+    ) -> pd.DataFrame:
         """Fit PCA and transform training data."""
         self.fit(X_train, y_train)
         return self.transform(X_train, n_linear_pcs, n_nonlinear_pcs)
@@ -263,13 +298,27 @@ class GaitFeaturePCA:
         dict with 'linear' and 'nonlinear' PC counts
         """
         return {
-            'linear': self.pca_linear.n_components_ if self.pca_linear else None,
-            'nonlinear': self.pca_nonlinear.n_components_ if self.pca_nonlinear else None
+            "linear": (
+                self.pca_linear.n_components_ if self.pca_linear else None
+            ),
+            "nonlinear": (
+                self.pca_nonlinear.n_components_
+                if self.pca_nonlinear
+                else None
+            ),
         }
 
     def get_explained_variance(self) -> Dict[str, np.ndarray]:
         """Get explained variance ratio for each PC."""
         return {
-            'linear': self.pca_linear.explained_variance_ratio_ if self.pca_linear else None,
-            'nonlinear': self.pca_nonlinear.explained_variance_ratio_ if self.pca_nonlinear else None
+            "linear": (
+                self.pca_linear.explained_variance_ratio_
+                if self.pca_linear
+                else None
+            ),
+            "nonlinear": (
+                self.pca_nonlinear.explained_variance_ratio_
+                if self.pca_nonlinear
+                else None
+            ),
         }

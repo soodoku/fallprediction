@@ -8,29 +8,40 @@ This module provides comprehensive model evaluation metrics including:
 - Bootstrap-based standard errors and confidence intervals
 """
 
+import warnings
+from typing import Dict, List, Optional, Tuple
+
 import numpy as np
 import pandas as pd
 from sklearn.metrics import (
-    accuracy_score, roc_auc_score, roc_curve, auc,
-    confusion_matrix, f1_score, precision_score, recall_score,
-    precision_recall_curve, average_precision_score
+    accuracy_score,
+    average_precision_score,
+    confusion_matrix,
+    f1_score,
+    precision_recall_curve,
+    precision_score,
+    roc_auc_score,
+    roc_curve,
 )
-from typing import Tuple, Dict, Optional, List
-import warnings
-warnings.filterwarnings('ignore')
-
-# Import optimal cutoffs package
-from optimal_cutoffs import get_optimal_threshold
 
 # Import constants for consistent metric naming
 from .constants import (
-    METRIC_AUC_ROC, METRIC_AUC_PR, METRIC_ACCURACY, METRIC_SENSITIVITY,
-    METRIC_SPECIFICITY, METRIC_PRECISION, METRIC_F1, CORE_METRICS,
-    get_upper_name, get_display_name
+    METRIC_ACCURACY,
+    METRIC_AUC_PR,
+    METRIC_AUC_ROC,
+    METRIC_F1,
+    METRIC_PRECISION,
+    METRIC_SENSITIVITY,
+    METRIC_SPECIFICITY,
+    get_upper_name,
 )
 
 
-def calculate_metrics(y_true: np.ndarray, y_pred: np.ndarray, y_proba: Optional[np.ndarray] = None) -> Dict[str, float]:
+def calculate_metrics(
+    y_true: np.ndarray,
+    y_pred: np.ndarray,
+    y_proba: Optional[np.ndarray] = None,
+) -> Dict[str, float]:
     """
     Calculate comprehensive classification metrics.
 
@@ -62,14 +73,16 @@ def calculate_metrics(y_true: np.ndarray, y_pred: np.ndarray, y_proba: Optional[
     # Calculate core metrics using constants
     metrics = {
         METRIC_ACCURACY: accuracy_score(y_true, y_pred),
-        METRIC_SENSITIVITY: tp / (tp + fn) if (tp + fn) > 0 else 0.0,  # Recall / TPR
+        METRIC_SENSITIVITY: (
+            tp / (tp + fn) if (tp + fn) > 0 else 0.0
+        ),  # Recall / TPR
         METRIC_SPECIFICITY: tn / (tn + fp) if (tn + fp) > 0 else 0.0,  # TNR
         METRIC_PRECISION: precision_score(y_true, y_pred, zero_division=0),
         METRIC_F1: f1_score(y_true, y_pred, zero_division=0),
-        'tp': int(tp),
-        'tn': int(tn),
-        'fp': int(fp),
-        'fn': int(fn)
+        "tp": int(tp),
+        "tn": int(tn),
+        "fp": int(fp),
+        "fn": int(fn),
     }
 
     # Add AUC metrics if probabilities provided
@@ -90,57 +103,12 @@ def calculate_metrics(y_true: np.ndarray, y_pred: np.ndarray, y_proba: Optional[
     return metrics
 
 
-def find_optimal_threshold(y_true: np.ndarray, y_proba: np.ndarray) -> Tuple[float, float]:
-    """
-    Find the optimal classification threshold that maximizes F1 score.
-
-    Uses the optimal_classification_cutoffs package which implements an
-    efficient O(n log n) algorithm for finding the exact threshold that
-    maximizes F1 score.
-
-    Parameters
-    ----------
-    y_true : np.ndarray
-        True binary labels (0 or 1)
-    y_proba : np.ndarray
-        Predicted probabilities for the positive class
-
-    Returns
-    -------
-    Tuple[float, float]
-        - optimal_threshold: The threshold that maximizes F1 score
-        - max_f1: The maximum F1 score achieved at this threshold
-
-    Notes
-    -----
-    This implementation uses the optimize_f1_binary function from the
-    optimal_classification_cutoffs package, which finds the exact optimal
-    threshold through efficient piecewise optimization.
-
-    For imbalanced datasets (like fall prediction with ~20% positive class),
-    the optimal threshold is typically lower than the default 0.5, allowing
-    for better sensitivity while maintaining reasonable specificity.
-    """
-    # Use the package to find optimal F1 threshold
-    result = get_optimal_threshold(y_true, y_proba, metric='f1')
-
-    # The result object contains the optimal threshold and can generate predictions
-    # For binary classification, result.thresholds is an array with one element
-    optimal_threshold = result.thresholds[0] if hasattr(result.thresholds, '__len__') else result.thresholds
-
-    # Calculate the F1 score at this threshold
-    y_pred_optimal = result.predict(y_proba)
-    max_f1 = f1_score(y_true, y_pred_optimal)
-
-    return optimal_threshold, max_f1
-
-
 def bootstrap_metrics(
     y_true: np.ndarray,
     y_pred: np.ndarray,
     y_proba: Optional[np.ndarray] = None,
     n_bootstrap: int = 1000,
-    random_state: int = 42
+    random_state: int = 42,
 ) -> Dict[str, Dict[str, float]]:
     """
     Calculate metrics with bootstrap standard errors and confidence intervals.
@@ -183,7 +151,7 @@ def bootstrap_metrics(
     if y_proba is not None:
         y_proba = np.asarray(y_proba)
 
-    np.random.seed(random_state)
+    rng = np.random.RandomState(random_state)
     n_samples = len(y_true)
 
     # Storage for bootstrap samples using constants
@@ -192,7 +160,7 @@ def bootstrap_metrics(
         METRIC_SENSITIVITY: [],
         METRIC_SPECIFICITY: [],
         METRIC_PRECISION: [],
-        METRIC_F1: []
+        METRIC_F1: [],
     }
     if y_proba is not None:
         bootstrap_results[METRIC_AUC_ROC] = []
@@ -204,33 +172,18 @@ def bootstrap_metrics(
     # Perform bootstrap
     for i in range(n_bootstrap):
         # Sample with replacement
-        indices = np.random.choice(n_samples, size=n_samples, replace=True)
+        indices = rng.choice(n_samples, size=n_samples, replace=True)
 
         y_true_boot = y_true[indices]
         y_pred_boot = y_pred[indices]
         y_proba_boot = y_proba[indices] if y_proba is not None else None
 
-        # Calculate metrics for this bootstrap sample
-        try:
-            metrics = calculate_metrics(y_true_boot, y_pred_boot, y_proba_boot)
-
-            # Append core metrics
-            bootstrap_results[METRIC_ACCURACY].append(metrics[METRIC_ACCURACY])
-            bootstrap_results[METRIC_SENSITIVITY].append(metrics[METRIC_SENSITIVITY])
-            bootstrap_results[METRIC_SPECIFICITY].append(metrics[METRIC_SPECIFICITY])
-            bootstrap_results[METRIC_PRECISION].append(metrics[METRIC_PRECISION])
-            bootstrap_results[METRIC_F1].append(metrics[METRIC_F1])
-
-            # Append AUC metrics if available and valid
-            if y_proba is not None:
-                if not np.isnan(metrics[METRIC_AUC_ROC]):
-                    bootstrap_results[METRIC_AUC_ROC].append(metrics[METRIC_AUC_ROC])
-                if not np.isnan(metrics[METRIC_AUC_PR]):
-                    bootstrap_results[METRIC_AUC_PR].append(metrics[METRIC_AUC_PR])
-        except (ValueError, RuntimeWarning):
-            # Skip bootstrap samples with only one class
+        if np.unique(y_true_boot).size < 2:
             skipped_samples += 1
             continue
+        metrics = calculate_metrics(y_true_boot, y_pred_boot, y_proba_boot)
+        for name, draws in bootstrap_results.items():
+            draws.append(metrics[name])
 
     # Warn if too many samples were skipped
     if skipped_samples > 0:
@@ -248,17 +201,19 @@ def bootstrap_metrics(
         if len(values) > 0:
             values_array = np.array(values)
             results[metric_name] = {
-                'mean': np.mean(values_array),
-                'se': np.std(values_array),  # Standard error (SD of bootstrap distribution)
-                'ci_lower': np.percentile(values_array, 2.5),
-                'ci_upper': np.percentile(values_array, 97.5)
+                "mean": np.mean(values_array),
+                "se": np.std(
+                    values_array
+                ),  # Standard error (SD of bootstrap distribution)
+                "ci_lower": np.percentile(values_array, 2.5),
+                "ci_upper": np.percentile(values_array, 97.5),
             }
         else:
             results[metric_name] = {
-                'mean': np.nan,
-                'se': np.nan,
-                'ci_lower': np.nan,
-                'ci_upper': np.nan
+                "mean": np.nan,
+                "se": np.nan,
+                "ci_lower": np.nan,
+                "ci_upper": np.nan,
             }
 
     return results
@@ -273,112 +228,77 @@ def evaluate_model(
     model_name: str = "Model",
     use_oob: bool = False,
     n_bootstrap: int = 1000,
-    random_state: int = 42
+    random_state: int = 42,
+    *,
+    cutoff: Optional[float] = None,
 ) -> Dict:
     """
     Comprehensive model evaluation with bootstrap standard errors.
 
-    Evaluates model performance using both default (0.5) and optimal F1-based
-    thresholds. The optimal threshold maximizes F1 score, which often provides
-    better sensitivity-specificity balance for imbalanced datasets.
-
-    Parameters:
-    -----------
-    model : sklearn estimator
-        Trained model
-    X_train : np.ndarray
-        Training features
-    y_train : np.ndarray
-        Training labels
-    X_test : np.ndarray
-        Test features
-    y_test : np.ndarray
-        Test labels
-    model_name : str
-        Name of the model
-    use_oob : bool
-        Whether to extract OOB score (for Random Forest)
-    n_bootstrap : int
-        Number of bootstrap iterations
-    random_state : int
-        Random seed
-
-    Returns:
-    --------
-    dict with comprehensive evaluation results including:
-        - point_estimates: Metrics at default 0.5 threshold
-        - bootstrap_stats: Bootstrap statistics at default threshold
-        - optimal_threshold: Best threshold for F1 score
-        - optimal_metrics: Point estimates at optimal threshold
-        - optimal_bootstrap_stats: Bootstrap statistics at optimal threshold
+    Evaluate the fitted model's native decision rule. A probability cutoff
+    may be supplied if it was fixed independently of these test labels.
+    Bootstrap summaries condition on the fitted model and decision rule.
     """
-    results = {'model_name': model_name}
+    results = {"model_name": model_name}
 
-    # Get predictions with default 0.5 threshold
+    # Get predictions with model default
     y_pred_default = model.predict(X_test)
 
     # Get probabilities if available
-    if hasattr(model, 'predict_proba'):
+    if hasattr(model, "predict_proba"):
         y_proba = model.predict_proba(X_test)[:, 1]
-    elif hasattr(model, 'decision_function'):
+    elif hasattr(model, "decision_function"):
         y_proba = model.decision_function(X_test)
     else:
         y_proba = None
 
-    # Calculate point estimates at default threshold (0.5)
+    # Calculate point estimates at model default
     point_metrics = calculate_metrics(y_test, y_pred_default, y_proba)
-    results['point_estimates'] = point_metrics
+    results["point_estimates"] = point_metrics
 
     # Calculate bootstrap statistics at default threshold
     bootstrap_stats = bootstrap_metrics(
-        y_test, y_pred_default, y_proba,
+        y_test,
+        y_pred_default,
+        y_proba,
         n_bootstrap=n_bootstrap,
-        random_state=random_state
+        random_state=random_state,
     )
-    results['bootstrap_stats'] = bootstrap_stats
+    results["bootstrap_stats"] = bootstrap_stats
 
-    # Find optimal threshold and evaluate at that threshold
-    if y_proba is not None:
-        # Find optimal F1 threshold
-        optimal_threshold, max_f1 = find_optimal_threshold(y_test, y_proba)
-        results['optimal_threshold'] = optimal_threshold
-
-        # Generate predictions at optimal threshold
-        y_pred_optimal = (y_proba >= optimal_threshold).astype(int)
-
-        # Calculate point estimates at optimal threshold
-        optimal_metrics = calculate_metrics(y_test, y_pred_optimal, y_proba)
-        results['optimal_point_estimates'] = optimal_metrics
-
-        # Calculate bootstrap statistics at optimal threshold
-        optimal_bootstrap_stats = bootstrap_metrics(
-            y_test, y_pred_optimal, y_proba,
+    results["cutoff"] = cutoff
+    if cutoff is not None:
+        if not hasattr(model, "predict_proba") or not 0 <= cutoff <= 1:
+            raise ValueError(
+                "A cutoff requires probabilities and a value in [0, 1]"
+            )
+        pred = (y_proba >= cutoff).astype(int)
+        results["cutoff_point"] = calculate_metrics(y_test, pred, y_proba)
+        results["cutoff_bootstrap"] = bootstrap_metrics(
+            y_test,
+            pred,
+            y_proba,
             n_bootstrap=n_bootstrap,
-            random_state=random_state
+            random_state=random_state,
         )
-        results['optimal_bootstrap_stats'] = optimal_bootstrap_stats
-    else:
-        results['optimal_threshold'] = None
-        results['optimal_point_estimates'] = None
-        results['optimal_bootstrap_stats'] = None
 
     # Get OOB score if available
-    if use_oob and hasattr(model, 'oob_score_'):
-        results['oob_score'] = model.oob_score_
+    if use_oob and hasattr(model, "oob_score_"):
+        results["oob_score"] = model.oob_score_
     else:
-        results['oob_score'] = None
+        results["oob_score"] = None
 
     # Store predictions and probabilities
-    results['y_pred'] = y_pred_default  # Default threshold predictions
-    results['y_proba'] = y_proba
-    results['y_true'] = y_test
+    results["y_pred"] = y_pred_default  # Default threshold predictions
+    results["y_proba"] = y_proba
+    results["y_true"] = y_test
 
     return results
 
 
 def format_results_table(results_list: List[Dict]) -> pd.DataFrame:
     """
-    Format evaluation results into a clean table with metrics and standard errors.
+    Format metrics and standard errors.
 
     Parameters
     ----------
@@ -403,39 +323,44 @@ def format_results_table(results_list: List[Dict]) -> pd.DataFrame:
     rows = []
 
     for result in results_list:
-        model_name = result['model_name']
-        bootstrap_stats = result['bootstrap_stats']
+        model_name = result["model_name"]
+        bootstrap_stats = result["bootstrap_stats"]
 
-        row = {'Model': model_name}
+        row = {"Model": model_name}
 
         # Add metrics with mean ± SE format using constants
         # Include both AUC-ROC and AUC-PR
         metrics_to_add = [
-            METRIC_AUC_ROC, METRIC_AUC_PR, METRIC_ACCURACY,
-            METRIC_SENSITIVITY, METRIC_SPECIFICITY, METRIC_PRECISION, METRIC_F1
+            METRIC_AUC_ROC,
+            METRIC_AUC_PR,
+            METRIC_ACCURACY,
+            METRIC_SENSITIVITY,
+            METRIC_SPECIFICITY,
+            METRIC_PRECISION,
+            METRIC_F1,
         ]
 
         for metric in metrics_to_add:
             metric_upper = get_upper_name(metric)
             if metric in bootstrap_stats:
-                mean = bootstrap_stats[metric]['mean']
-                se = bootstrap_stats[metric]['se']
+                mean = bootstrap_stats[metric]["mean"]
+                se = bootstrap_stats[metric]["se"]
                 row[metric_upper] = mean
-                row[f'{metric_upper}_SE'] = se
+                row[f"{metric_upper}_SE"] = se
             else:
                 row[metric_upper] = np.nan
-                row[f'{metric_upper}_SE'] = np.nan
+                row[f"{metric_upper}_SE"] = np.nan
 
         # Add OOB score if available
-        if result['oob_score'] is not None:
-            row['OOB_Score'] = result['oob_score']
+        if result["oob_score"] is not None:
+            row["OOB_Score"] = result["oob_score"]
 
         # Add confusion matrix elements
-        pe = result['point_estimates']
-        row['TP'] = pe['tp']
-        row['TN'] = pe['tn']
-        row['FP'] = pe['fp']
-        row['FN'] = pe['fn']
+        pe = result["point_estimates"]
+        row["TP"] = pe["tp"]
+        row["TN"] = pe["tn"]
+        row["FP"] = pe["fp"]
+        row["FN"] = pe["fn"]
 
         rows.append(row)
 
@@ -445,17 +370,22 @@ def format_results_table(results_list: List[Dict]) -> pd.DataFrame:
     # Reorder columns for better presentation
     metric_cols = []
     metric_order = [
-        'AUC_ROC', 'AUC_PR', 'ACCURACY', 'SENSITIVITY',
-        'SPECIFICITY', 'PRECISION', 'F1'
+        "AUC_ROC",
+        "AUC_PR",
+        "ACCURACY",
+        "SENSITIVITY",
+        "SPECIFICITY",
+        "PRECISION",
+        "F1",
     ]
     for metric in metric_order:
         if metric in df.columns:
-            metric_cols.extend([metric, f'{metric}_SE'])
+            metric_cols.extend([metric, f"{metric}_SE"])
 
-    other_cols = ['Model']
-    if 'OOB_Score' in df.columns:
-        other_cols.append('OOB_Score')
-    other_cols.extend(['TP', 'TN', 'FP', 'FN'])
+    other_cols = ["Model"]
+    if "OOB_Score" in df.columns:
+        other_cols.append("OOB_Score")
+    other_cols.extend(["TP", "TN", "FP", "FN"])
 
     final_cols = other_cols + metric_cols
     final_cols = [c for c in final_cols if c in df.columns]
@@ -465,98 +395,98 @@ def format_results_table(results_list: List[Dict]) -> pd.DataFrame:
 
 def format_threshold_comparison(results_list: List[Dict]) -> pd.DataFrame:
     """
-    Format a comparison table showing metrics at both default (0.5) and optimal thresholds.
-
-    Parameters
-    ----------
-    results_list : List[Dict]
-        List of results dictionaries from evaluate_model()
-
-    Returns
-    -------
-    pd.DataFrame
-        Comparison table with columns for model name, threshold, optimal threshold value,
-        and all metrics at both thresholds
-
-    Notes
-    -----
-    This table is useful for understanding the trade-offs between using the default
-    0.5 threshold versus the optimal F1-maximizing threshold. For imbalanced datasets,
-    the optimal threshold is often lower than 0.5, which typically increases sensitivity
-    at the cost of some specificity.
+    Compare native decisions with any independently fixed cutoffs.
     """
     rows = []
 
     for result in results_list:
-        model_name = result['model_name']
+        model_name = result["model_name"]
 
-        # Add row for default threshold (0.5)
-        default_stats = result['bootstrap_stats']
-        default_point = result['point_estimates']
+        # Add row for model default
+        default_stats = result["bootstrap_stats"]
+        default_point = result["point_estimates"]
 
         default_row = {
-            'Model': model_name,
-            'Threshold': 'Default (0.5)',
-            'Threshold_Value': 0.5
+            "Model": model_name,
+            "Threshold": "Model default",
+            "Threshold_Value": None,
         }
 
         # Add metrics
-        for metric in [METRIC_SENSITIVITY, METRIC_SPECIFICITY, METRIC_PRECISION, METRIC_F1, METRIC_ACCURACY]:
+        for metric in [
+            METRIC_SENSITIVITY,
+            METRIC_SPECIFICITY,
+            METRIC_PRECISION,
+            METRIC_F1,
+            METRIC_ACCURACY,
+        ]:
             metric_upper = get_upper_name(metric)
             if metric in default_stats:
-                mean = default_stats[metric]['mean']
-                se = default_stats[metric]['se']
+                mean = default_stats[metric]["mean"]
+                se = default_stats[metric]["se"]
                 default_row[metric_upper] = mean
-                default_row[f'{metric_upper}_SE'] = se
+                default_row[f"{metric_upper}_SE"] = se
 
         # Add confusion matrix
-        default_row['TP'] = default_point['tp']
-        default_row['TN'] = default_point['tn']
-        default_row['FP'] = default_point['fp']
-        default_row['FN'] = default_point['fn']
+        default_row["TP"] = default_point["tp"]
+        default_row["TN"] = default_point["tn"]
+        default_row["FP"] = default_point["fp"]
+        default_row["FN"] = default_point["fn"]
 
         rows.append(default_row)
 
-        # Add row for optimal threshold (if available)
-        if result['optimal_threshold'] is not None:
-            optimal_stats = result['optimal_bootstrap_stats']
-            optimal_point = result['optimal_point_estimates']
-            optimal_threshold = result['optimal_threshold']
+        # Add row for fixed cutoff (if available)
+        if result["cutoff"] is not None:
+            fixed_stats = result["cutoff_bootstrap"]
+            fixed_point = result["cutoff_point"]
+            fixed_threshold = result["cutoff"]
 
-            optimal_row = {
-                'Model': model_name,
-                'Threshold': 'Optimal (F1)',
-                'Threshold_Value': optimal_threshold
+            fixed_row = {
+                "Model": model_name,
+                "Threshold": "Prespecified",
+                "Threshold_Value": fixed_threshold,
             }
 
             # Add metrics
-            for metric in [METRIC_SENSITIVITY, METRIC_SPECIFICITY, METRIC_PRECISION, METRIC_F1, METRIC_ACCURACY]:
+            for metric in [
+                METRIC_SENSITIVITY,
+                METRIC_SPECIFICITY,
+                METRIC_PRECISION,
+                METRIC_F1,
+                METRIC_ACCURACY,
+            ]:
                 metric_upper = get_upper_name(metric)
-                if metric in optimal_stats:
-                    mean = optimal_stats[metric]['mean']
-                    se = optimal_stats[metric]['se']
-                    optimal_row[metric_upper] = mean
-                    optimal_row[f'{metric_upper}_SE'] = se
+                if metric in fixed_stats:
+                    mean = fixed_stats[metric]["mean"]
+                    se = fixed_stats[metric]["se"]
+                    fixed_row[metric_upper] = mean
+                    fixed_row[f"{metric_upper}_SE"] = se
 
             # Add confusion matrix
-            optimal_row['TP'] = optimal_point['tp']
-            optimal_row['TN'] = optimal_point['tn']
-            optimal_row['FP'] = optimal_point['fp']
-            optimal_row['FN'] = optimal_point['fn']
+            fixed_row["TP"] = fixed_point["tp"]
+            fixed_row["TN"] = fixed_point["tn"]
+            fixed_row["FP"] = fixed_point["fp"]
+            fixed_row["FN"] = fixed_point["fn"]
 
-            rows.append(optimal_row)
+            rows.append(fixed_row)
 
     # Create DataFrame
     df = pd.DataFrame(rows)
 
     # Reorder columns
-    base_cols = ['Model', 'Threshold', 'Threshold_Value']
+    base_cols = ["Model", "Threshold", "Threshold_Value"]
     metric_cols = []
-    for metric in ['SENSITIVITY', 'SPECIFICITY', 'PRECISION', 'F1', 'ACCURACY']:
+    for metric in [
+        "SENSITIVITY",
+        "SPECIFICITY",
+        "PRECISION",
+        "F1",
+        "ACCURACY",
+    ]:
         if metric in df.columns:
-            metric_cols.extend([metric, f'{metric}_SE'])
+            metric_cols.extend([metric, f"{metric}_SE"])
 
-    confusion_cols = ['TP', 'TN', 'FP', 'FN']
+    confusion_cols = ["TP", "TN", "FP", "FN"]
 
     final_cols = base_cols + metric_cols + confusion_cols
     final_cols = [c for c in final_cols if c in df.columns]
@@ -564,7 +494,9 @@ def format_threshold_comparison(results_list: List[Dict]) -> pd.DataFrame:
     return df[final_cols]
 
 
-def print_results_summary(results_df: pd.DataFrame, title: str = "Model Comparison Results"):
+def print_results_summary(
+    results_df: pd.DataFrame, title: str = "Model Comparison Results"
+):
     """
     Print a formatted summary of results with key metrics highlighted.
 
@@ -580,39 +512,46 @@ def print_results_summary(results_df: pd.DataFrame, title: str = "Model Comparis
     This function highlights the best-performing models for AUC-ROC, AUC-PR,
     accuracy, and sensitivity metrics.
     """
-    print("\n" + "="*100)
+    print("\n" + "=" * 100)
     print(f"{title:^100}")
-    print("="*100)
+    print("=" * 100)
 
     # Print with nice formatting
-    pd.set_option('display.max_columns', None)
-    pd.set_option('display.width', None)
-    pd.set_option('display.precision', 4)
+    pd.set_option("display.max_columns", None)
+    pd.set_option("display.width", None)
+    pd.set_option("display.precision", 4)
 
     print(results_df.to_string(index=False))
-    print("="*100)
+    print("=" * 100)
 
     # Find and display best models for key metrics
     key_metrics = [
-        ('AUC_ROC', 'AUC-ROC'),
-        ('AUC_PR', 'AUC-PR'),
-        ('ACCURACY', 'Accuracy'),
-        ('SENSITIVITY', 'Sensitivity')
+        ("AUC_ROC", "AUC-ROC"),
+        ("AUC_PR", "AUC-PR"),
+        ("ACCURACY", "Accuracy"),
+        ("SENSITIVITY", "Sensitivity"),
     ]
 
     for metric_col, metric_display in key_metrics:
-        if metric_col in results_df.columns and not results_df[metric_col].isna().all():
+        if (
+            metric_col in results_df.columns
+            and not results_df[metric_col].isna().all()
+        ):
             best_idx = results_df[metric_col].idxmax()
-            best_model = results_df.loc[best_idx, 'Model']
+            best_model = results_df.loc[best_idx, "Model"]
             best_value = results_df.loc[best_idx, metric_col]
-            best_se = results_df.loc[best_idx, f'{metric_col}_SE']
-            print(f"\nBest {metric_display}: {best_model} "
-                  f"({best_value:.4f} ± {best_se:.4f})")
+            best_se = results_df.loc[best_idx, f"{metric_col}_SE"]
+            print(
+                f"\nBest {metric_display}: {best_model} "
+                f"({best_value:.4f} ± {best_se:.4f})"
+            )
 
     print("\n")
 
 
-def get_roc_data(results: Dict) -> Tuple[Optional[np.ndarray], Optional[np.ndarray], Optional[float]]:
+def get_roc_data(
+    results: Dict,
+) -> Tuple[Optional[np.ndarray], Optional[np.ndarray], Optional[float]]:
     """
     Extract ROC curve data from results.
 
@@ -629,15 +568,17 @@ def get_roc_data(results: Dict) -> Tuple[Optional[np.ndarray], Optional[np.ndarr
         - auc_score: AUC-ROC score (bootstrap mean)
         Returns (None, None, None) if probabilities not available
     """
-    if results['y_proba'] is not None:
-        fpr, tpr, _ = roc_curve(results['y_true'], results['y_proba'])
-        auc_score = results['bootstrap_stats'][METRIC_AUC_ROC]['mean']
+    if results["y_proba"] is not None:
+        fpr, tpr, _ = roc_curve(results["y_true"], results["y_proba"])
+        auc_score = results["bootstrap_stats"][METRIC_AUC_ROC]["mean"]
         return fpr, tpr, auc_score
     else:
         return None, None, None
 
 
-def get_pr_data(results: Dict) -> Tuple[Optional[np.ndarray], Optional[np.ndarray], Optional[float]]:
+def get_pr_data(
+    results: Dict,
+) -> Tuple[Optional[np.ndarray], Optional[np.ndarray], Optional[float]]:
     """
     Extract Precision-Recall curve data from results.
 
@@ -654,9 +595,11 @@ def get_pr_data(results: Dict) -> Tuple[Optional[np.ndarray], Optional[np.ndarra
         - auc_score: AUC-PR score (bootstrap mean)
         Returns (None, None, None) if probabilities not available
     """
-    if results['y_proba'] is not None:
-        precision, recall, _ = precision_recall_curve(results['y_true'], results['y_proba'])
-        auc_score = results['bootstrap_stats'][METRIC_AUC_PR]['mean']
+    if results["y_proba"] is not None:
+        precision, recall, _ = precision_recall_curve(
+            results["y_true"], results["y_proba"]
+        )
+        auc_score = results["bootstrap_stats"][METRIC_AUC_PR]["mean"]
         return precision, recall, auc_score
     else:
         return None, None, None

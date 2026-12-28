@@ -4,7 +4,7 @@ This repository contains comprehensive implementations of multiple machine learn
 
 ## Overview
 
-The experiments progressively improve a fall prediction model through:
+The experiments compare the following configurations:
 1. **Experiment I**: Base Random Forest models with separate linear and nonlinear gait variables
 2. **Experiment II**: Feature engineering using variance selection and Principal Component Analysis (PCA)
 3. **Experiment III**: Combined model with optimal feature selection via elbow point analysis
@@ -12,7 +12,7 @@ The experiments progressively improve a fall prediction model through:
 ## Dataset
 
 - **Total participants**: 171 (127 training, 44 testing)
-- **Features**: 61 gait parameters + anthropometry
+- **Features**: 58 gait parameters + anthropometry
   - **Linear variables (20)**: Mean timing values, velocity measures, RMS accelerations, anthropometry
   - **Nonlinear variables (41)**: Variability measures (CV, SD), Multiscale Entropy, Recurrence Quantification Analysis, Harmony/Regularity indices
 - **Target**: Binary classification (Faller vs Non-Faller)
@@ -27,7 +27,7 @@ The experiments progressively improve a fall prediction model through:
 **Configuration:**
 - 365 trees
 - 1 feature at each split
-- 10 runs with different random seeds for robust error estimation
+- 10 runs with different random seeds to measure variation across seeds
 
 **Results:**
 
@@ -128,7 +128,7 @@ From `ml_models_comparison.ipynb`:
 ### Main Files
 - `random_forest_experiments.ipynb` - Three Random Forest experiments (original methodology)
 - `ml_models_comparison.ipynb` - **Comprehensive ML models comparison with hyperparameter tuning**
-- `data/combined_output.csv` - Input dataset (171 participants, 63 columns)
+- `data/processed/combined_output.csv` - Input dataset (171 participants, 63 columns)
 
 ### Generated Outputs
 
@@ -159,13 +159,13 @@ pip install xgboost
 
 **Random Forest Experiments:**
 ```bash
-cd scripts
+cd notebooks
 jupyter notebook random_forest_experiments.ipynb
 ```
 
 **Comprehensive ML Models Comparison:**
 ```bash
-cd scripts
+cd notebooks
 jupyter notebook ml_models_comparison.ipynb
 ```
 
@@ -180,7 +180,7 @@ python ml_models_comparison.py
 1. **Data Preprocessing**
    - Missing value imputation using median strategy (1 missing age value)
    - Standardization of all features before modeling
-   - Train-test split: First 127 samples for training, last 44 for testing
+   - Train-test split: First 127 rows for training, last 44 for testing. All 44 IDs in the supplied test file occur among the first 127. The positional split has five test fallers, the supplied file has nine. Always predicting non-faller gives 39/44 (88.64%) and 35/44 (79.55%), respectively. The main script uses a separate 128/43 random partition. The saved notebook results predate training-only imputation (training age median 77 instead of 76).
 
 2. **Model Configuration**
    - Random Forest with 365 trees
@@ -242,7 +242,7 @@ To achieve better sensitivity-specificity balance:
 ```
 fallprediction/
 ├── data/
-│   └── combined_output.csv                    # Input dataset (171 participants)
+│   └── processed/combined_output.csv                    # Input dataset (171 participants)
 ├── scripts/
 │   ├── random_forest_experiments.ipynb        # RF experiments I-III
 │   ├── ml_models_comparison.ipynb             # Comprehensive ML comparison ⭐ NEW
@@ -254,7 +254,7 @@ fallprediction/
 │   ├── roc_curve_best_model.png               # ROC curve (RF Exp III)
 │   ├── ml_models_comprehensive_comparison.png # 4-panel comparison ⭐ NEW
 │   └── roc_curves_all_models.png              # ROC curves (all models) ⭐ NEW
-└── EXPERIMENTS_README.md                      # This file
+└── docs/EXPERIMENTS.md                      # This file
 ```
 
 ## Future Work

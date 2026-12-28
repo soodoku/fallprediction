@@ -23,7 +23,7 @@ This repository now contains a complete research paper with comprehensive experi
 
 ### Study Design
 - **Participants:** 171 (34 fallers, 137 non-fallers)
-- **Features:** 61 gait parameters + 3 anthropometric measures
+- **Features:** 58 gait parameters + 3 anthropometric measures
 - **Models:** 13 configurations across 6 algorithmic families
 - **Evaluation:** Bootstrap standard errors (1000 iterations) with 95% CIs
 
@@ -51,10 +51,10 @@ This repository now contains a complete research paper with comprehensive experi
 | **Balanced Performance** | GradientBoosting_Tuned | Sens: 0.33, Spec: 0.91 |
 
 **Critical Insights:**
-1. **Class Imbalance Impact:** 54% of models (7/13) exhibited zero sensitivity
-2. **Ensemble Superiority:** Random Forest and Gradient Boosting outperformed other families
+1. **Class Imbalance Impact:** 62% of models (8/13) exhibited zero sensitivity
+2. **Ranking:** The largest AUC-ROC on one split does not establish model superiority.
 3. **Clinical Readiness:** Current performance (AUC ~0.64) below clinical deployment threshold (≥0.75)
-4. **OOB Validation:** Random Forest OOB scores (0.77-0.82) suggest strong internal validation
+4. **OOB Validation:** Forest OOB accuracy ranged from 0.77 to 0.82 against a training majority baseline of 0.805.
 
 ## 📊 Figures and Tables
 
@@ -106,7 +106,7 @@ Generated via `generate_paper_figures.py`:
 **Immediate (addressed in manuscript):**
 - ✅ SMOTE for class imbalance
 - ✅ Cost-sensitive learning
-- ✅ Threshold optimization (Youden's Index)
+- ✅ Exploratory F1 analysis on reused test labels
 - ✅ Precision-Recall AUC
 
 **Medium-term:**
@@ -163,7 +163,7 @@ Generated via `generate_paper_figures.py`:
 fallprediction/
 ├── manuscript.md                    # Main research paper (~8,500 words)
 ├── generate_paper_figures.py        # Publication figure generation script
-├── run_experiments.py               # Main experimentation framework
+├── scripts/run_experiments.py               # Main experimentation framework
 ├── README.md                        # Repository documentation
 ├── requirements.txt                 # Python dependencies
 │
@@ -172,7 +172,7 @@ fallprediction/
 │   ├── model_evaluation.py         # Bootstrap SE calculations
 │   └── visualization.py            # Plotting functions
 │
-├── experiments/                     # Jupyter notebooks (exploratory)
+├── notebooks/                     # Jupyter notebooks (exploratory)
 │   ├── fall_prediction_analysis.ipynb
 │   ├── random_forest_experiments.ipynb
 │   └── ml_models_comparison.ipynb
@@ -191,7 +191,7 @@ fallprediction/
 │       └── SupplementaryTable1_Bootstrap_CIs.csv/tex
 │
 └── data/
-    └── combined_output.csv
+    └── processed/combined_output.csv
 ```
 
 ## 🚀 Quick Start for Paper Submission
@@ -199,7 +199,7 @@ fallprediction/
 ### 1. Generate All Results
 ```bash
 # Run experiments (generates results CSVs)
-python run_experiments.py
+python -m scripts.run_experiments
 
 # Generate publication figures (600 DPI PNG/PDF)
 python generate_paper_figures.py
