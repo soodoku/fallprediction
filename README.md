@@ -7,7 +7,7 @@ A comprehensive machine learning framework for predicting fall risk in elderly i
 This repository implements a systematic comparison of multiple machine learning models for fall risk prediction, with rigorous evaluation using bootstrap standard errors and comprehensive performance metrics.
 
 **Dataset**: 171 participants (34 Fallers, 137 Non-Fallers)
-**Features**: 61 gait parameters + anthropometry (Age, Height, Weight)
+**Features**: 58 gait parameters + anthropometry (Age, Height, Weight)
 **Challenge**: Imbalanced dataset (~20% positive class)
 
 ## Repository Structure
@@ -15,14 +15,14 @@ This repository implements a systematic comparison of multiple machine learning 
 ```
 fallprediction/
 ├── data/                           # Dataset files
-│   └── combined_output.csv         # Main dataset (171 samples, 63 features)
+│   └── processed/combined_output.csv         # Main dataset (171 samples, 63 columns)
 │
 ├── src/                            # Source code modules
 │   ├── data_loader.py              # Data loading and preprocessing
 │   ├── model_evaluation.py         # Model evaluation with bootstrap SE
 │   └── visualization.py            # Results visualization
 │
-├── experiments/                    # Jupyter notebooks (exploratory work)
+├── notebooks/                    # Jupyter notebooks (exploratory work)
 │   ├── fall_prediction_analysis.ipynb
 │   ├── random_forest_experiments.ipynb
 │   ├── ml_models_comparison.ipynb
@@ -38,9 +38,9 @@ fallprediction/
 │       ├── confusion_matrices.png
 │       └── comprehensive_comparison.png
 │
-├── run_experiments.py              # Main experimentation script
+├── scripts/run_experiments.py              # Main experimentation script
 ├── README.md                       # This file
-└── EXPERIMENTS_README.md           # Detailed methodology documentation
+└── docs/EXPERIMENTS.md           # Detailed methodology documentation
 ```
 
 ## Quick Start
@@ -49,14 +49,14 @@ fallprediction/
 
 ```bash
 # Install required packages
-pip install numpy pandas scikit-learn matplotlib seaborn xgboost
+pip install -r requirements.txt
 ```
 
 ### Running Experiments
 
 ```bash
 # Run comprehensive model comparison
-python run_experiments.py
+python -m scripts.run_experiments
 ```
 
 This will:
@@ -99,7 +99,13 @@ This will:
 
 ## Performance Summary
 
-### Top Performing Models
+The [saved tables](results/tables/) report bootstrap means and standard errors for fixed predictions on a 43-person stratified split. Default decisions from eight models missed all nine fallers. Tuned logistic regression and tuned gradient boosting both got 34/43 correct, matching the majority baseline. Only the latter detected fallers (3/9).
+
+The historical [F1 table](results/tables/threshold_comparison.csv) chose cutoffs using these same test labels. The 500-tree forest went from 0 to 7 detections and from 4 to 15 false alarms. This illustrates the trade-off on the selection sample. The current script uses model defaults. Pass an independently chosen probability cutoff to `evaluate_model(..., cutoff=...)` for an additional comparison.
+
+Run `python -m unittest discover -s tests` to check the evaluation without training.
+
+### Highest bootstrap means
 
 **Best AUC-ROC**: RF_500trees (0.6412 ± 0.0942)
 **Best Accuracy**: LogisticRegression_Tuned (0.7932 ± 0.0623)
@@ -108,13 +114,13 @@ This will:
 ### Key Findings
 
 1. **Class Imbalance Challenge**: Most models struggle with sensitivity due to severe class imbalance (20% Fallers)
-2. **High Specificity**: Models achieve good specificity (80-100%) but at the cost of sensitivity
-3. **Random Forest Performance**: RF models show strong OOB scores but conservative predictions
-4. **Tuned Gradient Boosting**: Best balance with 0.5639 AUC-ROC and reasonable sensitivity (0.3316)
+2. **High Specificity**: Specificity ranges from 68% to 100% but at the cost of sensitivity
+3. **Random Forest Performance**: Forest OOB accuracy ranges from 77% to 82% against an 80.5% training majority baseline
+4. **Tuned Gradient Boosting**: Highest default bootstrap F1, with 0.5639 AUC-ROC and reasonable sensitivity (0.3316)
 
 ## Metrics Reported
 
-All metrics include **bootstrap standard errors** (1000 iterations):
+Test metrics include **bootstrap standard errors** (1000 iterations):
 
 - **AUC-ROC**: Area Under the ROC Curve (primary metric)
 - **Accuracy**: Overall classification accuracy
